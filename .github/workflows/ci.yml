@@ -37,10 +37,14 @@ jobs:
           for f in files:
               text = open(f, encoding='utf-8', errors='replace').read()
               for link in re.findall(r'(?:href|src)="([^"]+)"|\]\(([^)]+)\)', text):
-                  target = (link[0] or link[1]).split('#')[0].strip()
+                  target = (link[0] or link[1]).split('#')[0].split('?')[0].strip()
                   if not target or target.startswith(('http://', 'https://', 'mailto:', 'data:')):
                       continue
-                  if not os.path.exists(os.path.normpath(os.path.join(os.path.dirname(f), target))):
+                  base = '.' if target.startswith('/') else os.path.dirname(f)
+                  rel = target.lstrip('/') if target.startswith('/') else target
+                  if target.startswith('/') and not os.path.exists(rel) and os.path.exists(rel + '.html'):
+                      continue
+                  if not os.path.exists(os.path.normpath(os.path.join(base, rel))):
                       broken.append((f, target))
           for f, t in broken:
               print('BROKEN', f, '->', t)
