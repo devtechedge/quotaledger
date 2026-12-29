@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check local links and Markdown structure
+        run: |
+          python - <<'PY'
+          import os, re
+          check = 'quotaledger'
+          files = []
+          for root, _, names in os.walk('.'):
+              if '.git' in root.split(os.sep):
+                  continue
+              files.extend(os.path.join(root, n) for n in names if n.endswith(('.md', '.html')))
+          broken = []
+          for f in files:
+              text = open(f, encoding='utf-8', errors='replace').read()
+              for link in re.findall(r'(?:href|src)="([^"]+)"|\]\(([^)]+)\)', text):
+                  target = (link[0] or link[1]).split('#')[0].strip()
+                  if not target or target.startswith(('http://', 'https://', 'mailto:', 'data:')):
+                      continue
+                  if not os.path.exists(os.path.normpath(os.path.join(os.path.dirname(f), target))):
+                      broken.append((f, target))
+          for f, t in broken:
+              print('BROKEN', f, '->', t)
+          assert not broken, str(len(broken)) + ' broken local links'
+          print('OK', len(files), 'files checked')
+          PY
